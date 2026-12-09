@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Конструктор раскладки кабельных модулей</title>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<div id="app">
+
+  <header id="topbar">
+    <button class="icon-btn drawer-toggle" id="btn-catalog-toggle" title="Каталог модулей">
+      <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+    </button>
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 40 40">
+          <rect x="4" y="7" width="32" height="26" rx="5" fill="none" stroke="#2E7CF6" stroke-width="2.4"/>
+          <rect x="9" y="12" width="15" height="16" fill="none" stroke="#39C6E0" stroke-width="2"/>
+          <circle cx="16.5" cy="20" r="4.4" fill="none" stroke="#39C6E0" stroke-width="1.8"/>
+          <path d="M27 12l7 16M34 12l-7 16" stroke="#F2A93B" stroke-width="2"/>
+          <path d="M20 4l3 3h-6z" fill="#F2A93B"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-title">Кабельные проходки</div>
+        <div class="brand-sub">Конструктор раскладки модулей · 1С:Предприятие</div>
+      </div>
+    </div>
+    <div id="validity-pill" class="pill pill-warn"><span class="pill-dot"></span><span id="validity-text">Загрузка…</span></div>
+    <span id="safe-badge" class="safe-badge" hidden>Режим 1С</span>
+    <div class="topbar-spacer"></div>
+    <div class="topbar-actions">
+      <button id="btn-undo" class="icon-btn" title="Отменить (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M8 5L3 10l5 5M3 10h11a6 6 0 0 1 0 12h-4"/></svg></button>
+      <button id="btn-redo" class="icon-btn" title="Повторить (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M16 5l5 5-5 5M21 10H10a6 6 0 0 0 0 12h4"/></svg></button>
+      <span class="tb-sep"></span>
+      <button id="btn-autofill" class="btn btn-amber" title="Заполнить пустоты заглушками из каталога">
+        <svg viewBox="0 0 24 24"><path d="M5 19L15 9M13 4l1.2 2.8L17 8l-2.8 1.2L13 12l-1.2-2.8L9 8l2.8-1.2zM19 13l.8 1.9L21.7 16l-1.9.8L19 18.7l-.8-1.9-1.9-.8 1.9-.8z"/></svg>
+        <span class="btn-label">Автозаполнение</span>
+      </button>
+      <button id="btn-clear" class="icon-btn danger" title="Очистить раму"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>
+      <span class="tb-sep"></span>
+      <button id="btn-export-svg" class="btn btn-ghost" title="Ч/б схема в SVG"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg><span class="btn-label">SVG</span></button>
+      <button id="btn-export-png" class="btn btn-ghost" title="Ч/б схема в PNG"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg><span class="btn-label">PNG</span></button>
+      <button id="btn-save" class="btn btn-primary" disabled title="Доступно только для полностью заполненной рамы">
+        <svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg><span class="btn-label">Сохранить и закрыть</span>
+      </button>
+    </div>
+    <button class="icon-btn drawer-toggle" id="btn-props-toggle" title="Параметры и спецификация">
+      <svg viewBox="0 0 24 24"><path d="M4 8h10M18 8h2M4 16h2M10 16h10M14 5v6M6 13v6"/></svg>
+    </button>
+  </header>
+
+  <div id="workspace">
+
+    <aside id="catalog-panel" class="panel">
+      <div class="panel-head"><h2>Каталог модулей</h2><span id="catalog-count" class="count-badge">0</span></div>
+      <div class="catalog-filters">
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>
+          <input id="catalog-search" type="text" placeholder="Поиск: тип, артикул…" autocomplete="off">
+        </div>
+        <div class="seg" id="type-seg">
+          <button data-type="all" class="seg-btn active">Все</button>
+          <button data-type="cable" class="seg-btn">Кабельные</button>
+          <button data-type="filler" class="seg-btn">Заглушки</button>
+        </div>
+        <div class="chip-row" id="size-chips"></div>
+        <label class="dia-row"><span>Ø кабеля, мм</span><input id="dia-filter" type="number" min="0" max="150" step="1" placeholder="—"></label>
+      </div>
+      <div id="catalog-list" class="catalog-list"></div>
+      <div class="panel-foot">Клик — автоустановка · перетащите карточку на раму</div>
+    </aside>
+
+    <main id="stage-wrap">
+      <svg id="stage" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="stage-vignette"></div>
+      <div id="stage-hud">
+        <div class="hud-group">
+          <button id="btn-zoom-out" class="icon-btn sm" title="Уменьшить"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+          <span id="zoom-label" class="hud-zoom">100%</span>
+          <button id="btn-zoom-in" class="icon-btn sm" title="Увеличить"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button id="btn-fit" class="btn btn-ghost sm" title="Показать раму целиком">
+            <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="btn-label">По размеру</span>
+          </button>
+        </div>
+        <div id="hud-hint" class="hud-hint">Перетащите модуль из каталога на раму</div>
+      </div>
+      <div id="tooltip" class="tooltip" hidden></div>
+    </main>
+
+    <aside id="props-panel" class="panel">
+      <div class="panel-scroll">
+
+        <section class="prop-section" id="selection-section" hidden>
+          <h3>Выбранный модуль</h3><div id="selection-card"></div>
+        </section>
+
+        <section class="prop-section">
+          <h3>Рама</h3>
+          <label class="field"><span>Типоразмер</span><select id="preset-select"></select></label>
+          <label class="field"><span>Наименование</span><input id="frame-name" type="text" autocomplete="off"></label>
+          <div class="stepper-row">
+            <div class="stepper"><span>Столбцы</span>
+              <div class="stepper-ctrl"><button id="cols-dec" title="Меньше столбцов">−</button><b id="cols-val">1</b><button id="cols-inc" title="Больше столбцов">+</button></div>
+            </div>
+            <div class="stepper"><span>Ряды</span>
+              <div class="stepper-ctrl"><button id="rows-dec" title="Меньше рядов">−</button><b id="rows-val">1</b><button id="rows-inc" title="Больше рядов">+</button></div>
+            </div>
+          </div>
+          <label class="field slider-field"><span>Ширина окна (полезная), мм <b id="ww-val">180</b></span><input id="ww-slider" type="range" min="60" max="360" step="5" value="180"></label>
+          <label class="field slider-field"><span>Высота окна, мм <b id="wh-val">120</b></span><input id="wh-slider" type="range" min="60" max="360" step="5" value="120"></label>
+          <label class="field slider-field"><span>Компрессионный блок справа, мм <b id="comp-val">30</b></span><input id="comp-slider" type="range" min="15" max="60" step="5" value="30"></label>
+          <label class="field"><span>Шаг сетки, мм</span>
+            <select id="grid-select"><option value="5">5</option><option value="10">10</option></select>
+          </label>
+          <label class="field"><span>Номера позиций</span>
+            <select id="pos-mode">
+              <option value="none">Не показывать</option>
+              <option value="inside" selected>Без выноски</option>
+              <option value="leader">С выноской</option>
+            </select>
+          </label>
+          <label class="field slider-field"><span>Размер номеров, мм <b id="posfs-val">7</b></span>
+            <input id="posfs-slider" type="range" min="4" max="16" step="0.5" value="7">
+          </label>
+          <div class="toggle-grid">
+            <label class="toggle"><input type="checkbox" id="tg-flange" checked><i></i><span>Фланец</span></label>
+            <label class="toggle"><input type="checkbox" id="tg-grid" checked><i></i><span>Сетка</span></label>
+            <label class="toggle"><input type="checkbox" id="tg-dims" checked><i></i><span>Размеры</span></label>
+            <label class="toggle"><input type="checkbox" id="tg-labels" checked><i></i><span>Маркировка</span></label>
+            <label class="toggle"><input type="checkbox" id="tg-strict"><i></i><span>Послойно</span></label>
+            <label class="toggle" title="Плавные переходы интерфейса. В 1С отключены принудительно."><input type="checkbox" id="tg-motion"><i></i><span>Анимация</span></label>
+          </div>
+          <button id="btn-demo" class="btn btn-ghost wide">
+            <svg viewBox="0 0 24 24"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg>
+            <span class="btn-label">Загрузить пример раскладки</span>
+          </button>
+        </section>
+
+        <section class="prop-section"><h3>Заполнение окон</h3><div id="window-list"></div></section>
+
+        <section class="prop-section">
+          <h3>Спецификация</h3>
+          <div id="spec-note" class="spec-note"></div>
+          <table id="spec-table">
+            <thead><tr><th>№</th><th>Наименование</th><th>Кол.</th></tr></thead>
+            <tbody id="spec-body"></tbody>
+          </table>
+          <div id="spec-total" class="spec-total"></div>
+        </section>
+
+      </div>
+    </aside>
+  </div>
+
+  <footer id="statusbar">
+    <div class="sb-hints">
+      <span><b>ЛКМ</b> выбор</span><i>·</i><span><b>Ctrl+перетаскивание</b> копия</span><i>·</i>
+      <span><b>ПКМ / Delete</b> удалить</span><i>·</i><span><b>Ctrl+Z / Y</b> отмена / повтор</span><i>·</i>
+      <span><b>Номер / точка</b> Ctrl — вся позиция, 2×клик — сброс</span><i>·</i>
+      <span><b>Колесо</b> масштаб</span>
+    </div>
+    <div class="sb-right"><span id="sb-count">0 модулей</span><span id="sb-saved" class="sb-saved">Есть изменения</span></div>
+  </footer>
+</div>
+
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+<a id="bridge-link" href="#" data-event="" data-payload="" style="display:none"></a>
+
+<!-- Порядок важен: среда исполнения объявляется первой -->
+<script src="js/runtime.js"></script>
+<script src="lib/d3.v7.8.2.min.js"></script>
+<script src="js/state.js"></script>
+<script src="js/validator.js"></script>
+<script src="js/renderer.js"></script>
+<script src="js/interaction.js"></script>
+<script src="js/bridge1c.js"></script>
+<script src="js/demo-data.js"></script>
+
+<script>
+  /* Точка входа.
+     В форме 1С адрес страницы рекомендуется открывать с ?host=1c —
+     тогда автозапуск демо пропускается, а инициализацию выполняет
+     сама форма: Элементы.ПолеHTML.Документ.defaultView.Bridge1C.init(СтрокаJSON).
+     Повторный вызов init безопасен (подписки снимаются). */
+  (function () {
+    'use strict';
+
+    function showError(title, text) {
+      var old = document.getElementById('boot-error');
+      if (old && old.parentNode) { old.parentNode.removeChild(old); }
+      var box = document.createElement('div');
+      box.id = 'boot-error';
+      box.innerHTML = '<div class="be-card"><h2></h2><p></p></div>';
+      box.querySelector('h2').textContent = title;
+      box.querySelector('p').innerHTML = text;
+      document.body.appendChild(box);
+    }
+
+    function boot() {
+      try {
+        window.Bridge1C.init(JSON.stringify(window.DemoData.build()));
+      } catch (err) {
+        showError('Ошибка запуска редактора',
+          (err && err.message ? String(err.message) : String(err)) +
+          '<br><br>Проверьте наличие файлов <code>js/*.js</code> и <code>lib/d3.v7.8.2.min.js</code>.');
+        if (window.console) { console.error(err); }
+      }
+    }
+
+    function start() {
+      // В форме 1С страницу инициализирует сама форма — демо не запускаем
+      if (window.EditorRuntime.isSafe() || window.Bridge1C.ready()) { return; }
+      if (window.d3) { boot(); return; }
+      // Асинхронная догрузка без document.write и без блокировки потока
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/d3@7.8.2/dist/d3.min.js';
+      s.async = true;
+      s.onload = boot;
+      s.onerror = function () {
+        showError('Библиотека D3 не найдена',
+          'Положите файл <code>lib/d3.v7.8.2.min.js</code> рядом со страницей. ' +
+          'Внутри 1С доступ в интернет может быть закрыт, поэтому используется только локальная копия.');
+      };
+      document.head.appendChild(s);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', start);
+    } else {
+      start();
+    }
+  })();
+</script>
+</body>
+</html>
