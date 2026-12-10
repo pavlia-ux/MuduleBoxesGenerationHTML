@@ -27,7 +27,6 @@ window.EditorInteraction = (function () {
   function init() {
     stageNode = $('stage');
 
-    // Режим движения: в 1С выключен принудительно
     var motion = EditorRuntime.setMotion(!EditorRuntime.isSafe());
     EditorState.setUI({ motion: motion });
     $('safe-badge').hidden = !EditorRuntime.isSafe();
@@ -250,7 +249,6 @@ window.EditorInteraction = (function () {
         EditorState.select(uid);
       }
     } else {
-      // Без таймеров: одно сообщение на каждую новую причину отказа
       if (lastWarnKey !== d.reason) {
         lastWarnKey = d.reason;
         toast(d.reason || 'Установка запрещена', 'warn');
@@ -272,7 +270,45 @@ window.EditorInteraction = (function () {
     );
   }
 
-  /* ---------- Номера позиций: Ctrl — вся позиция ---------- */
+  /* ---------- Геометрический hit-testing ---------- */
+  function moduleAtPoint(clientX, clientY) {
+	  var st = EditorState.get();
+	  var cfg = st.config;
+	  
+	  // Получаем мировые координаты из экранных
+	  var rect = stageNode.getBoundingClientRect();
+	  var t = d3.zoomTransform(stageNode);
+	  var px = clientX - rect.left;
+	  var py = clientY - rect.top;
+	  var wx = t.invertX(px);
+	  var wy = t.invertY(py);
+	  
+	  // Ищем модуль под курсором
+	  var best = null, bestTop = Infinity;
+	  for (var i = 0; i < st.modules.length; i++) {
+		var m = st.modules[i];
+		var it = EditorState.item(m.moduleId);
+		if (!it) continue;
+		
+		// Вычисляем абсолютные координаты модуля
+		var origin = EditorValidator.origin(cfg, m.col, m.row);
+		var absX = origin.x + m.x;
+		var absY = origin.y + m.y;
+		
+		// Проверяем попадание
+		if (wx >= absX && wx <= absX + it.width && 
+			wy >= absY && wy <= absY + it.height) {
+		  // Берём модуль с наименьшим y (верхний слой)
+		  if (absY < bestTop) {
+			bestTop = absY;
+			best = m;
+		  }
+		}
+	  }
+	  return best;
+  }
+
+  /* ---------- Номера позиций ---------- */
   function bindLabelDrag(sel) {
     sel.call(
       d3.drag().filter(function (event) { return !event.button; })
@@ -350,7 +386,6 @@ window.EditorInteraction = (function () {
     });
   }
 
-  /* ---------- Точки привязки пластин: Ctrl — все ---------- */
   function bindAnchorDrag(sel) {
     sel.call(
       d3.drag().filter(function (event) { return !event.button; })
@@ -585,35 +620,49 @@ window.EditorInteraction = (function () {
   }
 
   /* ---------- События холста ---------- */
-  function bindStageDelegates() {
+ function bindStageDelegates() {
     stageNode.addEventListener('contextmenu', function (e) {
-      var mod = e.target.closest ? e.target.closest('.module') : null;
-      if (mod) {
-        e.preventDefault();
-        var d = d3.select(mod).datum();
-        if (d) { removeModule(d.uid); }
-      } else { e.preventDefault(); }
+      e.preventDefault();
+      var mod = moduleAtPoint(e.clientX, e.clientY);
+      if (mod) { removeModule(mod.uid); }
     });
+  
     stageNode.addEventListener('click', function (e) {
       var t = e.target;
-      if (!(t.closest && (t.closest('.pos-label') || t.closest('.plate-anchor')))) { closeLabelPopover(); }
-      var badge = t.closest ? t.closest('.del-badge') : null;
-      if (badge) {
-        var mod = badge.closest('.module');
-        var d = d3.select(mod).datum();
-        if (d) { removeModule(d.uid); }
-        e.stopPropagation();
+      if (!(t.closest && (t.closest('.pos-label') || t.closest('.plate-anchor')))) { 
+        closeLabelPopover(); 
+    }
+    
+    // Проверяем, был ли клик по del-badge
+    var badge = t.closest ? t.closest('.del-badge') : null;
+    if (badge) {
+      var modEl = badge.closest('.module');
+      var d = d3.select(modEl).datum();
+      if (d) { removeModule(d.uid); }
+      e.stopPropagation();
+      return;
+    }
+    
+    // Геометрический hit-testing для модулей
+      var mod = moduleAtPoint(e.clientX, e.clientY);
+      if (mod) { 
+        EditorState.select(mod.uid); 
+      } else {
+        EditorState.select(null);
       }
     });
+  
     stageNode.addEventListener('mouseover', function (e) {
-      if (drag) { return; }
-      var mod = e.target.closest ? e.target.closest('.module') : null;
-      if (mod) { var d = d3.select(mod).datum(); if (d) { showTip(d, e.clientX, e.clientY); } }
+     if (drag) { return; }
+      var mod = moduleAtPoint(e.clientX, e.clientY);
+      if (mod) { showTip(mod, e.clientX, e.clientY); }
     });
+  
     stageNode.addEventListener('mousemove', function (e) {
       if (drag) { hideTip(); return; }
       if (!$('tooltip').hidden) { positionTip(e.clientX, e.clientY); }
     });
+  
     stageNode.addEventListener('mouseout', function (e) {
       if (e.target.closest && e.target.closest('.module')) { hideTip(); }
     });
@@ -648,6 +697,7 @@ window.EditorInteraction = (function () {
     $('btn-redo').addEventListener('click', function () { EditorState.redo(); });
     $('btn-autofill').addEventListener('click', doAutofill);
     $('btn-clear').addEventListener('click', doClear);
+	$('btn-autolayout').addEventListener('click', doAutoLayout);
     $('btn-export-svg').addEventListener('click', function () { Bridge1C.downloadSVG(); });
     $('btn-export-png').addEventListener('click', function () { Bridge1C.downloadPNG(); });
     $('btn-save').addEventListener('click', function () { Bridge1C.save(); });
@@ -675,14 +725,40 @@ window.EditorInteraction = (function () {
         });
       });
       toast('Добавлено заглушек: ' + res.additions.length, 'ok');
-    } else if (!res.unresolved.length) { toast('Пустот нет — рама заполнена', 'ok'); }
-    if (res.unresolved.length) {
-      var body = 'Эти зоны нельзя заполнить заглушками из каталога автоматически — подберите модули вручную:<br><br>';
-      res.unresolved.forEach(function (u) { body += '• Окно ' + u.window + ': зона <b>' + u.w + '×' + u.h + ' мм</b><br>'; });
-      modal({ title: 'Автозаполнение: остались зоны', body: body, buttons: [{ label: 'Понятно', kind: 'primary', value: true }] });
-    }
-  }
+    } else if (!res.unresolved.length && !res.rebuilds.length) { toast('Пустот нет — рама заполнена', 'ok'); }
 
+    // Обработка перестроек слоёв
+    if (res.rebuilds && res.rebuilds.length) {
+	  confirmDialog(
+		'Перестройка слоя',
+		'Можно переупаковать окна, состоящие только из заглушек, в совместимую сетку ' +
+		'(шаг делит и ширину, и высоту окна — пустот не останется, швы совпадут). ' +
+		'Кабельные модули не затрагиваются.<br><br>Окон к перестройке: <b>' + res.rebuilds.length + '</b>. Перестроить?',
+		'Перестроить', 'primary'
+	  ).then(function (yes) {
+		if (!yes) { return; }
+		EditorState.commit('rebuild', function (s) {
+		  res.rebuilds.forEach(function (rb) {
+			var oldUids = {};
+			rb.oldModules.forEach(function (o) { oldUids[o.m.uid] = true; });
+			s.modules = s.modules.filter(function (m) { return !oldUids[m.uid]; });
+			rb.newMods.forEach(function (nm) {
+			  s.modules.push({ uid: EditorState.nextUid(), moduleId: nm.moduleId, col: rb.col, row: rb.row, x: nm.x, y: nm.y });
+			});
+		  });
+		});
+		toast('Переупаковано окон: ' + res.rebuilds.length, 'ok');
+	  });
+	}
+
+    if (res.unresolved.length) {
+	  var body = 'Эти зоны нельзя закрыть заглушками без нарушения выравнивания. ' +
+		'Перестройте нижний слой (замените крупные модули на кратные высоте пустоты):<br><br>';
+	  res.unresolved.forEach(function (u) { body += '• Окно ' + u.window + ': зона <b>' + u.w + '×' + u.h + ' мм</b><br>'; });
+	  modal({ title: 'Автозаполнение: остались зоны', body: body, buttons: [{ label: 'Понятно', kind: 'primary', value: true }] });
+	}
+  }
+  
   function doClear() {
     var st = EditorState.get();
     if (!st.modules.length) { toast('Рама уже пуста', 'info'); return; }
@@ -697,6 +773,38 @@ window.EditorInteraction = (function () {
           toast('Рама очищена', 'info');
         }
       });
+  }
+  
+    function doAutoLayout() {
+	  var st = EditorState.get();
+	  var diaInput = $('cable-diameters');
+	  if (!diaInput) { return; }
+	  
+	  var diaText = diaInput.value.trim();
+	  if (!diaText) {
+		toast('Введите диаметры кабелей через запятую', 'warn');
+		return;
+	  }
+	  
+	  var cables = diaText.split(/[,;\s]+/).map(function(s) { return Number(s.trim()); }).filter(function(d) { return !isNaN(d) && d > 0; });
+	  if (!cables.length) {
+		toast('Некорректные диаметры', 'warn');
+		return;
+	  }
+	  
+	  var res = EditorValidator.autoLayout(cables, st.config, st.catalog);
+	  if (res.uncabled.length) {
+		var body = 'Не удалось подобрать модули для кабелей: <b>' + res.uncabled.map(function(u) { return u.diameter + ' мм'; }).join(', ') + '</b><br>Проверьте каталог модулей.';
+		modal({ title: 'Автоотрисовка: проблемы', body: body, buttons: [{ label: 'Понятно', kind: 'primary', value: true }] });
+		if (!res.modules.length) { return; }
+	  }
+	  
+	  EditorState.commit('autolayout', function(s) {
+		s.modules = res.modules;
+		s.labels = {};
+	  });
+	  
+	  toast('Размещено модулей: ' + res.modules.length, 'ok');
   }
 
   /* ---------- Параметры рамы ---------- */
@@ -968,7 +1076,7 @@ window.EditorInteraction = (function () {
 
   function setHud(text) { $('hud-hint').textContent = text; }
 
-  /* ---------- Сообщения: без таймеров, закрываются кликом ---------- */
+  /* ---------- Сообщения ---------- */
   function toast(msg, kind) {
     var root = $('toast-root');
     var el = document.createElement('div');
@@ -1027,6 +1135,7 @@ window.EditorInteraction = (function () {
 
   return {
     init: init, bindModuleDrag: bindModuleDrag, bindLabelDrag: bindLabelDrag, bindAnchorDrag: bindAnchorDrag,
-    refresh: refresh, toast: toast, modal: modal, confirmDialog: confirmDialog
+    refresh: refresh, toast: toast, modal: modal, confirmDialog: confirmDialog,
+	doAutoLayout: doAutoLayout
   };
 })();
