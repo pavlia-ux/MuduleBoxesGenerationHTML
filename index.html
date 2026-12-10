@@ -75,6 +75,7 @@
     </aside>
 
     <main id="stage-wrap">
+	  <div id="variant-tabs" class="variant-tabs"></div>
       <svg id="stage" xmlns="http://www.w3.org/2000/svg"></svg>
       <div class="stage-vignette"></div>
       <div id="stage-hud">
@@ -139,6 +140,28 @@
             <span class="btn-label">Загрузить пример раскладки</span>
           </button>
         </section>
+		
+		<section class="prop-section">
+		  <h3>Автоотрисовка под кабели</h3>
+		  <label class="field">
+			<span>Диаметры кабелей, мм (через запятую)</span>
+			<input id="cable-diameters" type="text" placeholder="10, 14, 22, 35" autocomplete="off">
+		  </label>
+		  <button id="btn-autolayout" class="btn btn-primary wide">
+			<svg viewBox="0 0 24 24"><path d="M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z"/></svg>
+			<span class="btn-label">Автоотрисовка</span>
+		  </button>
+		</section>
+		
+		<section class="prop-section" id="boxes-section">
+		  <h3>Коробки проекта <span id="boxes-count" class="count-badge">0</span></h3>
+		  <div class="bs-actions" style="margin-bottom: 10px; display: flex; gap: 6px;">
+			<button id="btn-select-compatible" class="btn sm btn-ghost" title="Выбрать только подходящие">Подходящие</button>
+			<button id="btn-duplicate-incompatible" class="btn sm btn-amber" title="Создать отдельный вариант для неподходящих коробок">Выделить остальные</button>
+		  </div>
+		  <div id="boxes-list" class="boxes-list"></div>
+		  <div id="validation-warnings" class="spec-note warn" hidden></div>
+		</section>
 
         <section class="prop-section"><h3>Заполнение окон</h3><div id="window-list"></div></section>
 
@@ -178,8 +201,9 @@
 <script src="js/validator.js"></script>
 <script src="js/renderer.js"></script>
 <script src="js/interaction.js"></script>
-<script src="js/bridge1c.js"></script>
-<script src="js/demo-data.js"></script>
+<script src="js/variants.js"></script> <!-- НОВЫЙ ФАЙЛ -->
+<script src="js/bridge1c.js"></script> <!-- ОБНОВЛЕН -->
+<script src="js/demo-data.js"></script> <!-- ОБНОВЛЕН -->
 
 <script>
   /* Точка входа.

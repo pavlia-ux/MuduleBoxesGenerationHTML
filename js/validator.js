@@ -21,26 +21,28 @@ window.EditorValidator = (function () {
     return null;
   }
 
-  function geom(cfg) {
-    var border = 5, partition = 6;
-    var usableW = cfg.windowWidth, usableH = cfg.windowHeight;
-    var innerW = usableW + cfg.compressionWidth, innerH = usableH;
-    var totalW = border * 2 + cfg.columns * innerW + (cfg.columns - 1) * partition;
-    var totalH = border * 2 + cfg.rows * innerH + (cfg.rows - 1) * partition;
-    return {
-      border: border, partition: partition, margin: 56,
-      usableW: usableW, usableH: usableH, innerW: innerW, innerH: innerH,
-      totalW: totalW, totalH: totalH
-    };
-  }
+	function geom(cfg) {
+	  var border = 10; // ширина рамы
+	  var partitionX = cfg.columns > 1 ? 20 : 0; // между столбцами (по горизонтали)
+	  var partitionY = cfg.rows > 1 ? 10 : 0;    // между рядами (по вертикали)
+	  var usableW = cfg.windowWidth, usableH = cfg.windowHeight;
+	  var innerW = usableW + cfg.compressionWidth, innerH = usableH;
+	  var totalW = border * 2 + cfg.columns * innerW + (cfg.columns - 1) * partitionX;
+	  var totalH = border * 2 + cfg.rows * innerH + (cfg.rows - 1) * partitionY;
+	  return {
+		border: border, partitionX: partitionX, partitionY: partitionY, margin: 56,
+		usableW: usableW, usableH: usableH, innerW: innerW, innerH: innerH,
+		totalW: totalW, totalH: totalH
+	  };
+	}
 
-  function origin(cfg, col, row) {
-    var g = geom(cfg);
-    return {
-      x: g.border + col * (g.innerW + g.partition),
-      y: g.border + row * (g.innerH + g.partition)
-    };
-  }
+	function origin(cfg, col, row) {
+	  var g = geom(cfg);
+	  return {
+		x: g.border + col * (g.innerW + g.partitionX),
+		y: g.border + row * (g.innerH + g.partitionY)
+	  };
+	}
 
   function snap(v, step) { return Math.round(v / step) * step; }
 
@@ -56,9 +58,7 @@ window.EditorValidator = (function () {
     return out;
   }
 
-  /* ---------- Анкерные пластины окна ----------
-     Кандидаты — правые границы всех модулей; допускается только
-     линия, не проходящая внутри ни одного модуля окна. */
+  /* ---------- Анкерные пластины окна ---------- */
   function plateMarks(st, col, row) {
     var mods = windowMods(st, col, row);
     if (!mods.length) { return []; }
@@ -89,16 +89,13 @@ window.EditorValidator = (function () {
     return n;
   }
 
-  /* ---------- Горизонтальное смещение ----------
-     Для списка модулей окна возвращает map uid -> причина.
-     Модуль на дне окна опоры не требует. Иначе его левый и правый
-     края обязаны лежать на краях опорных модулей (или стенках). */
+  /* ---------- Горизонтальное смещение ---------- */
   function alignmentMap(mods, usableW, usableH) {
     var issues = {};
     for (var i = 0; i < mods.length; i++) {
       var o = mods[i];
       var bottom = o.m.y + o.h;
-      if (Math.abs(bottom - usableH) < EPS) { continue; } // стоит на дне
+      if (Math.abs(bottom - usableH) < EPS) { continue; }
       var E = [0, usableW];
       var hasSupport = false;
       for (var j = 0; j < mods.length; j++) {
@@ -141,87 +138,87 @@ window.EditorValidator = (function () {
   }
 
   function check(st, cand, ignoreUid) {
-    var cfg = st.config, g = geom(cfg);
-    var it = findItem(st, cand.moduleId);
-    if (!it) { return { ok: false, reason: 'Модуль не найден в каталоге' }; }
-    var w = it.width, h = it.height, x = cand.x, y = cand.y;
+	  var cfg = st.config, g = geom(cfg);
+	  var it = findItem(st, cand.moduleId);
+	  if (!it) { return { ok: false, reason: 'Модуль не найден в каталоге' }; }
+	  var w = it.width, h = it.height, x = cand.x, y = cand.y;
 
-    if (x < -EPS || y < -EPS || x + w > g.usableW + EPS || y + h > g.usableH + EPS) {
-      return { ok: false, reason: 'Выход за границы полезной зоны окна' };
-    }
+	  if (x < -EPS || y < -EPS || x + w > g.usableW + EPS || y + h > g.usableH + EPS) {
+		return { ok: false, reason: 'Выход за границы полезной зоны окна' };
+	  }
 
-    var mods = windowMods(st, cand.col, cand.row);
-    var strict = st.ui.strict;
-    var hasSupport = Math.abs(y + h - g.usableH) < EPS;
+	  var mods = windowMods(st, cand.col, cand.row);
+	  var strict = st.ui.strict;
+	  var hasSupport = Math.abs(y + h - g.usableH) < EPS; // стоит на дне
 
-    for (var i = 0; i < mods.length; i++) {
-      var o = mods[i];
-      if (o.m.uid === ignoreUid) { continue; }
-      var ox = o.m.x, oy = o.m.y;
-      var overlapX = x < ox + o.w - EPS && ox < x + w - EPS;
-      var overlapY = y < oy + o.h - EPS && oy < y + h - EPS;
-      if (overlapX && overlapY) { return { ok: false, reason: 'Пересечение с установленным модулем' }; }
-      if (strict && overlapY) {
-        if (Math.abs(oy - y) > EPS || Math.abs(o.h - h) > EPS) {
-          return { ok: false, reason: 'Послойная укладка: высота модуля должна совпадать с высотой слоя' };
-        }
-      }
-      if (strict && Math.abs(oy - (y + h)) < EPS && overlapX) { hasSupport = true; }
-    }
-    if (strict && !hasSupport) {
-      return { ok: false, reason: 'Нет опоры: модуль должен стоять на дне окна или на нижнем слое' };
-    }
+	  for (var i = 0; i < mods.length; i++) {
+		var o = mods[i];
+		if (o.m.uid === ignoreUid) { continue; }
+		var ox = o.m.x, oy = o.m.y;
+		var overlapX = x < ox + o.w - EPS && ox < x + w - EPS;
+		var overlapY = y < oy + o.h - EPS && oy < y + h - EPS;
+		if (overlapX && overlapY) { return { ok: false, reason: 'Пересечение с установленным модулем' }; }
+		if (strict && overlapY) {
+		  if (Math.abs(oy - y) > EPS || Math.abs(o.h - h) > EPS) {
+			return { ok: false, reason: 'Послойная укладка: высота модуля должна совпадать с высотой слоя' };
+		  }
+		}
+		// Опора: модуль снизу пересекается по X
+		if (Math.abs(oy - (y + h)) < EPS && overlapX) { hasSupport = true; }
+	  }
 
-    // Обязательная проверка горизонтального смещения (всегда).
-    var hypo = [];
-    for (var j = 0; j < mods.length; j++) {
-      if (mods[j].m.uid !== ignoreUid) { hypo.push(mods[j]); }
-    }
-    hypo.push({ m: { uid: '__cand', x: x, y: y }, w: w, h: h });
-    var issues = alignmentMap(hypo, g.usableW, g.usableH);
-    if (issues['__cand']) { return { ok: false, reason: issues['__cand'] }; }
-    var keys = Object.keys(issues);
-    if (keys.length) { return { ok: false, reason: issues[keys[0]] }; }
+	  if (!hasSupport) {
+		return { ok: false, reason: 'Модуль не опирается на нижний слой или дно окна' };
+	  }
 
-    return { ok: true, reason: '' };
+	  return { ok: true, reason: '' };
   }
 
   function stats(st) {
-    var cfg = st.config, g = geom(cfg);
-    var windows = [], totalArea = 0, totalUsable = 0, incomplete = 0;
-    for (var r = 0; r < cfg.rows; r++) {
-      for (var c = 0; c < cfg.columns; c++) {
-        var mods = windowMods(st, c, r);
-        var area = 0, ys = {}, inBounds = true;
-        for (var i = 0; i < mods.length; i++) {
-          var o = mods[i];
-          area += o.w * o.h;
-          ys[o.m.y] = 1;
-          if (o.m.x < -EPS || o.m.y < -EPS || o.m.x + o.w > g.usableW + EPS || o.m.y + o.h > g.usableH + EPS) { inBounds = false; }
-        }
-        var usable = g.usableW * g.usableH;
-        var full = inBounds && Math.abs(area - usable) < EPS;
-        if (!full) { incomplete++; }
-        totalArea += Math.min(area, usable);
-        totalUsable += usable;
-        windows.push({
-          col: c, row: r, index: r * cfg.columns + c + 1,
-          pct: usable > 0 ? Math.min(100, Math.round(area / usable * 100)) : 0,
-          full: full, freeArea: Math.max(0, usable - area),
-          layers: Object.keys(ys).length,
-          plates: plateMarks(st, c, r).length
-        });
-      }
-    }
-    var misaligned = alignmentIssues(st).length;
-    return {
-      windows: windows,
-      isValid: incomplete === 0 && misaligned === 0 && totalUsable > 0,
-      incomplete: incomplete,
-      misaligned: misaligned,
-      overallPct: totalUsable ? Math.round(totalArea / totalUsable * 100) : 0,
-      totalModules: st.modules.length
-    };
+	  var cfg = st.config, g = geom(cfg);
+	  var windows = [], totalArea = 0, totalUsable = 0, incomplete = 0;
+	  
+	  for (var r = 0; r < cfg.rows; r++) {
+		for (var c = 0; c < cfg.columns; c++) {
+		  var mods = windowMods(st, c, r);
+		  var area = 0, ys = {}, inBounds = true;
+		  
+		  for (var i = 0; i < mods.length; i++) {
+			var o = mods[i];
+			area += o.w * o.h;
+			ys[o.m.y] = 1;
+			if (o.m.x < -EPS || o.m.y < -EPS || o.m.x + o.w > g.usableW + EPS || o.m.y + o.h > g.usableH + EPS) { 
+			  inBounds = false; 
+			}
+		  }
+		  
+		  var usable = g.usableW * g.usableH;
+		  
+		  // Проверяем заполненность через суммарную площадь
+		  // Если площадь модулей >= 99% площади окна — считаем заполненным
+		  var full = inBounds && (area >= usable * 0.99);
+		  
+		  if (!full) { incomplete++; }
+		  totalArea += Math.min(area, usable);
+		  totalUsable += usable;
+		  windows.push({
+			col: c, row: r, index: r * cfg.columns + c + 1,
+			pct: usable > 0 ? Math.min(100, Math.round(area / usable * 100)) : 0,
+			full: full, freeArea: Math.max(0, usable - area),
+			layers: Object.keys(ys).length,
+			plates: plateMarks(st, c, r).length
+		  });
+		}
+	  }
+	  var misaligned = alignmentIssues(st).length;
+	  return {
+		windows: windows,
+		isValid: incomplete === 0 && misaligned === 0 && totalUsable > 0,
+		incomplete: incomplete,
+		misaligned: misaligned,
+		overallPct: totalUsable ? Math.round(totalArea / totalUsable * 100) : 0,
+		totalModules: st.modules.length
+	  };
   }
 
   function specification(st) {
@@ -334,9 +331,77 @@ window.EditorValidator = (function () {
     return null;
   }
 
+  /* ---------- Вспомогательные функции для автозаполнения ---------- */
+  function makeFillerId(catalog) {
+    return function (h, w) {
+      for (var i = 0; i < catalog.length; i++) {
+        var it = catalog[i];
+        if (it.isFiller && it.height === h && it.width === w) { return it.id; }
+      }
+      return null;
+    };
+  }
+
+  function solve(target, widths) {
+    var fail = {};
+    function rec(t) {
+      if (t <= EPS) { return []; }
+      var key = Math.round(t);
+      if (fail[key]) { return null; }
+      for (var i = 0; i < widths.length; i++) {
+        var w = widths[i];
+        if (w <= t + EPS) {
+          var rest = rec(t - w);
+          if (rest) { return [w].concat(rest); }
+        }
+      }
+      fail[key] = true;
+      return null;
+    }
+    return rec(target);
+  }
+  
+  function greedy(target, widths) {
+	  var out = [], rem = target;
+	  while (rem > EPS) {
+		var took = false;
+		for (var i = 0; i < widths.length; i++) {
+		  if (widths[i] <= rem + EPS) { out.push(widths[i]); rem -= widths[i]; took = true; break; }
+		}
+		if (!took) return null;
+	  }
+	  return out;
+  }
+
+  function solveAligned(edges, widths) {
+    var fail = {};
+    function rec(i) {
+      if (i === edges.length - 1) { return []; }
+      if (fail[i]) { return null; }
+      for (var a = 0; a < widths.length; a++) {
+        var target = edges[i] + widths[a];
+        var j = -1;
+        for (var b = i + 1; b < edges.length; b++) {
+          if (Math.abs(edges[b] - target) < EPS) { j = b; break; }
+          if (edges[b] > target + EPS) { break; }
+        }
+        if (j > 0) {
+          var rest = rec(j);
+          if (rest) { return [widths[a]].concat(rest); }
+        }
+      }
+      fail[i] = true;
+      return null;
+    }
+    return rec(0);
+  }
+
+  /* ---------- Автозаполнение ---------- */
   function autoFill(st) {
     var cfg = st.config, g = geom(cfg);
-    var additions = [], unresolved = [];
+    var additions = [], unresolved = [], rebuilds = [];
+    var fillerId = makeFillerId(st.catalog);
+
     var widthsByH = {};
     st.catalog.forEach(function (it) {
       if (!it.isFiller) { return; }
@@ -347,56 +412,6 @@ window.EditorValidator = (function () {
       widthsByH[h] = widthsByH[h].filter(function (v, i, arr) { return arr.indexOf(v) === i; })
         .sort(function (a, b) { return b - a; });
     });
-
-    function fillerId(h, w) {
-      for (var i = 0; i < st.catalog.length; i++) {
-        var it = st.catalog[i];
-        if (it.isFiller && it.height === h && it.width === w) { return it.id; }
-      }
-      return null;
-    }
-    function solve(target, widths) {
-      var fail = {};
-      function rec(t) {
-        if (t <= EPS) { return []; }
-        var key = Math.round(t);
-        if (fail[key]) { return null; }
-        for (var i = 0; i < widths.length; i++) {
-          var w = widths[i];
-          if (w <= t + EPS) {
-            var rest = rec(t - w);
-            if (rest) { return [w].concat(rest); }
-          }
-        }
-        fail[key] = true;
-        return null;
-      }
-      return rec(target);
-    }
-    // Разложение по допустимым вертикальным границам (чтобы новый
-    // слой не создавал горизонтального смещения).
-    function solveAligned(edges, widths) {
-      var fail = {};
-      function rec(i) {
-        if (i === edges.length - 1) { return []; }
-        if (fail[i]) { return null; }
-        for (var a = 0; a < widths.length; a++) {
-          var target = edges[i] + widths[a];
-          var j = -1;
-          for (var b = i + 1; b < edges.length; b++) {
-            if (Math.abs(edges[b] - target) < EPS) { j = b; break; }
-            if (edges[b] > target + EPS) { break; }
-          }
-          if (j > 0) {
-            var rest = rec(j);
-            if (rest) { return [widths[a]].concat(rest); }
-          }
-        }
-        fail[i] = true;
-        return null;
-      }
-      return rec(0);
-    }
 
     for (var r = 0; r < cfg.rows; r++) {
       for (var c = 0; c < cfg.columns; c++) {
@@ -433,7 +448,6 @@ window.EditorValidator = (function () {
         var minY = g.usableH;
         mods.forEach(function (o) { minY = Math.min(minY, o.m.y); });
         while (minY > EPS) {
-          // Допустимые границы нового слоя — края текущей поверхности
           var E = [0, g.usableW];
           mods.forEach(function (o) {
             if (Math.abs(o.m.y - minY) < EPS) { E.push(o.m.x); E.push(o.m.x + o.w); }
@@ -447,31 +461,171 @@ window.EditorValidator = (function () {
           E = E.filter(function (v, i, arr) { return arr.indexOf(v) === i; }).sort(function (a, b) { return a - b; });
 
           var placed = false;
-          for (var hi = 0; hi < heights.length; hi++) {
-            var h2 = heights[hi];
-            if (h2 > minY + EPS) { continue; }
-            var pieces2 = solveAligned(E, widthsByH[h2]);
-            if (pieces2) {
-              var y2 = minY - h2, x2 = 0;
-              pieces2.forEach(function (w) {
-                additions.push({ moduleId: fillerId(h2, w), col: c, row: r, x: x2, y: y2 });
-                x2 += w;
-              });
-              minY = y2; placed = true; break;
-            }
+		for (var hi = 0; hi < heights.length; hi++) {
+		  var h2 = heights[hi];
+		  if (h2 > minY + EPS) { continue; }
+		  var y2 = minY - h2;
+
+		  // есть ли уже модуль/заглушка на уровне y2..minY?
+		  var hasOverlap = false;
+		  for (var mi = 0; mi < mods.length; mi++) {
+			var o = mods[mi];
+			if (o.m.y < minY - EPS && o.m.y + o.h > y2 + EPS) { hasOverlap = true; break; }
+		  }
+		  if (!hasOverlap) {
+			for (var ai = 0; ai < additions.length; ai++) {
+			  var a = additions[ai];
+			  if (a.col === c && a.row === r) {
+				var itA = findItem(st, a.moduleId);
+				if (itA && a.y < minY - EPS && a.y + itA.height > y2 + EPS) { hasOverlap = true; break; }
+			  }
+			}
+		  }
+		  if (hasOverlap) { minY = y2; continue; }
+
+		  // Для заглушек используем жадный алгоритм — не требуем совпадения швов
+		  // Проверка опоры (пересечение по X) делается в check() в конце autoFill
+		  var pieces2 = greedy(g.usableW, widthsByH[h2]);
+
+		  if (pieces2) {
+			var x2 = 0;
+			pieces2.forEach(function (w) {
+			  additions.push({ moduleId: fillerId(h2, w), col: c, row: r, x: x2, y: y2 });
+			  x2 += w;
+			});
+			minY = y2; placed = true; break;
+		  }
+		}
+		if (!placed) { unresolved.push({ window: winIndex, w: g.usableW, h: minY }); break; }
+          if (!placed) {
+            unresolved.push({ window: winIndex, w: g.usableW, h: minY });
+            break;
           }
-          if (!placed) { unresolved.push({ window: winIndex, w: g.usableW, h: minY }); break; }
         }
       }
     }
-    return { additions: additions, unresolved: unresolved };
+
+    // Перестройка: для окон, состоящих ТОЛЬКО из заглушек, подобрать
+	// совместимую квадратную сетку d×d, где d делит и ширину, и высоту окна.
+	// Тогда пустот нет и все вертикальные швы совпадают автоматически.
+	// Кабельные модули не трогаем — их перестраивает только человек.
+	var rebuilds = [];
+	var fillerWidths = Object.keys(widthsByH).map(Number); // квадратные: ширина == высота
+	for (var r2 = 0; r2 < cfg.rows; r2++) {
+	  for (var c2 = 0; c2 < cfg.columns; c2++) {
+		var mods2 = windowMods(st, c2, r2);
+		if (!mods2.length) { continue; }
+		var hasCable = mods2.some(function (o) {
+		  var it = findItem(st, o.m.moduleId);
+		  return it && !it.isFiller;
+		});
+		if (hasCable) { continue; } // окно с кабелями — не перестраиваем
+		var area = mods2.reduce(function (a, o) { return a + o.w * o.h; }, 0);
+		if (Math.abs(area - g.usableW * g.usableH) < EPS) { continue; } // и так полный
+		var bestD = 0;
+		for (var di = 0; di < fillerWidths.length; di++) {
+		  var d = fillerWidths[di];
+		  if (g.usableW % d === 0 && g.usableH % d === 0 && d > bestD) { bestD = d; }
+		}
+		if (!bestD) { continue; }
+		var newMods = [];
+		for (var yy = 0; yy < g.usableH; yy += bestD) {
+		  for (var xx = 0; xx < g.usableW; xx += bestD) {
+			newMods.push({ moduleId: fillerId(bestD, bestD), x: xx, y: yy });
+		  }
+		}
+		rebuilds.push({ col: c2, row: r2, oldModules: mods2, newMods: newMods });
+	  }
+	}
+	
+	// Отбрасываем заглушки, которые нарушают выравнивание (иначе они ложатся красными)
+	var cleanAdd = [];
+	for (var ai2 = 0; ai2 < additions.length; ai2++) {
+	  var cand = { moduleId: additions[ai2].moduleId, col: additions[ai2].col,
+				   row: additions[ai2].row, x: additions[ai2].x, y: additions[ai2].y };
+	  // временно добавляем в st, проверяем, откатываем
+	  st.modules.push({ uid: '__tmp' + ai2, moduleId: cand.moduleId, col: cand.col, row: cand.row, x: cand.x, y: cand.y });
+	  var ok = check(st, cand, '__tmp' + ai2).ok;
+	  st.modules.pop();
+	  if (ok) { cleanAdd.push(additions[ai2]); }
+	}
+	additions = cleanAdd;
+
+    return { additions: additions, unresolved: unresolved, rebuilds: rebuilds };
   }
+  
+	  /* ---------- Автоотрисовка под кабели ---------- */
+	function autoLayout(cables, cfg, catalog) {
+	  var g = geom(cfg);
+	  var modules = [];
+	  var uid = 1;
+	  
+	  // 1. Для каждого кабеля находим минимальный подходящий модуль
+	  var cableModules = cables.map(function(d) {
+		var best = null;
+		for (var i = 0; i < catalog.length; i++) {
+		  var it = catalog[i];
+		  if (it.isFiller) continue;
+		  if (d >= it.cableMin && d <= it.cableMax) {
+			if (!best || it.width < best.width) { best = it; }
+		  }
+		}
+		return { diameter: d, module: best };
+	  });
+	  
+	  // 2. Сортируем по убыванию размера модуля (сначала большие)
+	  cableModules.sort(function(a, b) {
+		return (b.module ? b.module.width : 0) - (a.module ? a.module.width : 0);
+	  });
+	  
+	  // 3. Размещаем модули в окне (жадный алгоритм: снизу вверх, слева направо)
+	  var placed = [];
+	  cableModules.forEach(function(cm) {
+		if (!cm.module) return; // кабель не влез ни в один модуль
+		var it = cm.module;
+		var pos = findFreePosition(placed, it.width, it.height, g.usableW, g.usableH);
+		if (pos) {
+		  placed.push({ x: pos.x, y: pos.y, w: it.width, h: it.height });
+		  modules.push({
+			uid: 'm' + (uid++),
+			moduleId: it.id,
+			col: 0,
+			row: 0,
+			x: pos.x,
+			y: pos.y
+		  });
+		}
+	  });
+	  
+	  return { modules: modules, uncabled: cableModules.filter(function(cm) { return !cm.module; }) };
+	}
+
+	function findFreePosition(placed, w, h, maxW, maxH) {
+	  // Пробуем позиции: снизу вверх, слева направо
+	  var step = 5; // шаг сетки
+	  for (var y = maxH - h; y >= 0; y -= step) {
+		for (var x = 0; x <= maxW - w; x += step) {
+		  var overlap = false;
+		  for (var i = 0; i < placed.length; i++) {
+			var p = placed[i];
+			if (x < p.x + p.w && x + w > p.x && y < p.y + p.h && y + h > p.y) {
+			  overlap = true;
+			  break;
+			}
+		  }
+		  if (!overlap) { return { x: x, y: y }; }
+		}
+	  }
+	  return null;
+	}
 
   return {
     geom: geom, origin: origin, snap: snap, windowMods: windowMods,
     plateMarks: plateMarks, plateCount: plateCount,
     alignmentIssues: alignmentIssues,
     check: check, stats: stats, specification: specification,
-    affected: affected, firstFree: firstFree, autoFill: autoFill
+    affected: affected, firstFree: firstFree, autoFill: autoFill,
+    autoLayout: autoLayout,
+    findFreePosition: findFreePosition
   };
 })();

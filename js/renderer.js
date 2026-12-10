@@ -13,7 +13,7 @@ window.EditorRenderer = (function () {
   var PLATE = '#33507A', AMBER = '#F2A93B', AMBER_DEEP = '#D97E12';
   var GREEN = '#1FA876', RED = '#E2483D';
 
-  var FLANGE_DASH_OFF = 17, FLANGE_SOLID_OFF = 35.5, FLANGE_RX = 24;
+  var FLANGE_DASH_OFF = 25, FLANGE_SOLID_OFF = 50, FLANGE_RX = 40;
 
   var svg, node, viewport;
   var gPaper, gFlange, gFrame, gWindows, gModules, gPlateLines, gNums, gGhost, gDims, gTitle;
@@ -192,10 +192,10 @@ window.EditorRenderer = (function () {
   }
 
   function drawFrame(g) {
-    var sel = gFrame.selectAll('rect').data([0]);
-    sel.enter().append('rect').merge(sel)
-      .attr('x', 0).attr('y', 0).attr('width', g.totalW).attr('height', g.totalH)
-      .attr('rx', 5).attr('fill', PAPER_WIN).attr('stroke', INK).attr('stroke-width', 1.6);
+	  var sel = gFrame.selectAll('rect').data([0]);
+	  sel.enter().append('rect').merge(sel)
+		.attr('x', 0).attr('y', 0).attr('width', g.totalW).attr('height', g.totalH)
+		.attr('rx', 10).attr('fill', PAPER_WIN).attr('stroke', INK).attr('stroke-width', 1.6);
   }
 
   function hexPoints(cx, cy, r) {
@@ -317,10 +317,10 @@ window.EditorRenderer = (function () {
     enter.append('text').attr('class', 'lbl-size');
     enter.append('text').attr('class', 'lbl-range');
     enter.append('rect').attr('class', 'sel-outline');
-    var badge = enter.append('g').attr('class', 'del-badge');
-    badge.append('circle').attr('r', 5.5).attr('fill', '#FF5D5D').attr('stroke', PAPER).attr('stroke-width', 1.5);
-    badge.append('path').attr('d', 'M-2.2,-2.2 L2.2,2.2 M2.2,-2.2 L-2.2,2.2')
-      .attr('stroke', '#fff').attr('stroke-width', 1.6).attr('stroke-linecap', 'round');
+    var badge = enter.append('g').attr('class', 'del-badge').attr('pointer-events', 'all');
+	badge.append('circle').attr('r', 5.5).attr('fill', '#FF5D5D').attr('stroke', PAPER).attr('stroke-width', 1.5);
+	badge.append('path').attr('d', 'M-2.2,-2.2 L2.2,2.2 M2.2,-2.2 L-2.2,2.2')
+	  .attr('stroke', '#fff').attr('stroke-width', 1.6).attr('stroke-linecap', 'round');
 
     if (window.EditorInteraction && EditorInteraction.bindModuleDrag) { EditorInteraction.bindModuleDrag(enter); }
 
@@ -372,11 +372,13 @@ window.EditorRenderer = (function () {
         .attr('fill', INK_SOFT).text('Ø' + it.cableMin + '–' + it.cableMax);
 
       gEl.select('.sel-outline').attr('display', selected ? null : 'none')
-        .attr('x', -1.6).attr('y', -1.6).attr('width', w + 3.2).attr('height', h + 3.2)
-        .attr('fill', 'none').attr('stroke', AMBER).attr('stroke-width', 2)
-        .attr('stroke-dasharray', '5 3');
-      gEl.select('.del-badge').attr('display', selected ? null : 'none')
-        .attr('transform', 'translate(' + w + ',0)');
+	    .attr('x', -1.6).attr('y', -1.6).attr('width', w + 3.2).attr('height', h + 3.2)
+	    .attr('fill', 'none').attr('stroke', AMBER).attr('stroke-width', 2)
+	    .attr('stroke-dasharray', '5 3')
+	    .attr('pointer-events', 'none');
+	  gEl.select('.del-badge').attr('display', selected ? null : 'none')
+	    .attr('transform', 'translate(' + (w - 6) + ',' + 6 + ')')
+	    .attr('pointer-events', 'all');
     });
   }
 

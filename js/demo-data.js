@@ -1,6 +1,6 @@
 /* ============================================================
    demo-data.js — window.DemoData
-   Демо-данные для автономного запуска. В 1С не используется.
+   Обновлен для поддержки структуры variants
    ============================================================ */
 window.DemoData = (function () {
   'use strict';
@@ -23,10 +23,7 @@ window.DemoData = (function () {
   var presets = [
     { name: 'Одиночная 1×1 · 180×120',   columns: 1, rows: 1, windowWidth: 180, windowHeight: 120, compressionWidth: 30, hasFlange: true },
     { name: 'Портретная 1×3 · 180×120',  columns: 1, rows: 3, windowWidth: 180, windowHeight: 120, compressionWidth: 30, hasFlange: true },
-    { name: 'Ландшафтная 3×2 · 180×120', columns: 3, rows: 2, windowWidth: 180, windowHeight: 120, compressionWidth: 30, hasFlange: true },
-    { name: 'Портретная 1×2 · 180×180',  columns: 1, rows: 2, windowWidth: 180, windowHeight: 180, compressionWidth: 30, hasFlange: true },
-    { name: 'Широкая 2×1 · 180×120',     columns: 2, rows: 1, windowWidth: 180, windowHeight: 120, compressionWidth: 30, hasFlange: true },
-    { name: 'Компактная 1×1 · 120×120 (без фланца)', columns: 1, rows: 1, windowWidth: 120, windowHeight: 120, compressionWidth: 30, hasFlange: false }
+    { name: 'Ландшафтная 3×2 · 180×120', columns: 3, rows: 2, windowWidth: 180, windowHeight: 120, compressionWidth: 30, hasFlange: true }
   ];
 
   function seedModules() {
@@ -48,15 +45,31 @@ window.DemoData = (function () {
       host1c: false,
       catalog: catalog,
       presets: presets,
-      frameConfig: {
-        frameName: 'Рама TCM 1×3 · 180×120',
-        columns: 1, rows: 3,
-        windowWidth: 180, windowHeight: 120, compressionWidth: 30,
-        gridStep: 5, hasFlange: true,
-        compressionBlockName: 'Компрессионный блок К-120 цинк.',
-        anchorPlateName: 'Анкерная пластина Ex-120 цинк.'
-      },
-      savedLayout: seedModules()
+      variants: [
+        {
+          id: 'V0001',
+          title: 'МКК 1x3 · 180x120 (стандарт)',
+          key: { cols: 1, rows: 3, w: 180, h: 120 },
+          originalLayout: {
+            config: {
+              frameName: 'Рама TCM 1×3 · 180×120',
+              columns: 1, rows: 3,
+              windowWidth: 180, windowHeight: 120, compressionWidth: 30,
+              gridStep: 5, hasFlange: true,
+              compressionBlockName: 'Компрессионный блок К-120 цинк.',
+              anchorPlateName: 'Анкерная пластина Ex-120 цинк.'
+            },
+            modules: seedModules(),
+            labels: {}
+          },
+          editedLayout: null,
+          boxes: [
+            { id: 'BOX-101', room1: 'A-101', room2: 'A-102', location: 'шп.14', cableDiameters: [10, 12, 14], useEdited: false },
+            { id: 'BOX-102', room1: 'A-101', room2: 'A-103', location: 'шп.15', cableDiameters: [10, 12, 14], useEdited: false },
+            { id: 'BOX-103', room1: 'B-201', room2: 'B-202', location: 'шп.20', cableDiameters: [10, 12, 14, 50], useEdited: false } // 50 мм не влезет в текущие модули!
+          ]
+        }
+      ]
     };
   }
 
