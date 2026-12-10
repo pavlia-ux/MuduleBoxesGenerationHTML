@@ -1,0 +1,264 @@
+/* ============================================================
+   variants.js — window.VariantManager
+   Управление несколькими вариантами раскладки (вкладками),
+   версиями (original/edited) и валидацией кабельных диаметров.
+   ============================================================ */
+window.VariantManager = (function () {
+  'use strict';
+
+  let variants = [];
+  let activeVariantId = null;
+  let catalog = [];
+  let presets = [];
+
+  function loadVariants(data) {
+  catalog = data.catalog || [];
+  presets = data.presets || [];
+  variants = data.variants || [];
+  
+  // Загружаем первый вариант сразу, чтобы EditorState имел config и presets
+  if (variants.length > 0) {
+    activeVariantId = variants[0].id;
+    const firstVariant = variants[0];
+    const layout = firstVariant.originalLayout;
+    
+    EditorState.init({
+      catalog: catalog,
+      presets: presets,
+      frameConfig: layout.config,
+      savedLayout: layout.modules,
+      labelOffsets: layout.labels || {}
+    });
+  } else {
+    EditorState.init({
+      catalog: catalog,
+      presets: presets,
+      frameConfig: null,
+      savedLayout: []
+    });
+  }
+  
+  EditorRenderer.init('#stage');
+  EditorInteraction.init();
+  EditorRenderer.rebindModules();
+
+  // Подписываемся на изменения редактора
+  EditorState.on('change', function () {
+    if (!activeVariantId) return;
+    const variant = variants.find(v => v.id === activeVariantId);
+    if (!variant) return;
+    
+    const st = EditorState.get();
+    variant.editedLayout = {
+      config: JSON.parse(JSON.stringify(st.config)),
+      modules: JSON.parse(JSON.stringify(st.modules)),
+      labels: JSON.parse(JSON.stringify(st.labels))
+    };
+    
+    validateVariant(variant);
+    renderBoxesPanel(variant);
+  });
+
+  renderVariantTabs();
+  EditorRenderer.fit();
+  EditorRuntime.afterLayout(function () { EditorRenderer.fit(); });
+  }
+
+  function loadVariantIntoEditor(variantId) {
+    activeVariantId = variantId;
+    const variant = variants.find(v => v.id === variantId);
+    if (!variant) return;
+
+    const layoutToLoad = variant.editedLayout || variant.originalLayout;
+    
+    EditorState.init({
+      host1c: true,
+      catalog: catalog,
+      presets: presets,
+      frameConfig: layoutToLoad.config,
+      savedLayout: layoutToLoad.modules,
+      labelOffsets: layoutToLoad.labels || {}
+    });
+
+    validateVariant(variant);
+    renderVariantTabs();
+    renderBoxesPanel(variant);
+    EditorRenderer.fit();
+  }
+
+  function validateVariant(variant) {
+    const layout = variant.editedLayout || variant.originalLayout;
+    const layoutModules = layout.modules.map(m => {
+      const item = catalog.find(c => c.id === m.moduleId);
+      return item && !item.isFiller ? { id: m.moduleId, min: item.cableMin, max: item.cableMax } : null;
+    }).filter(Boolean);
+
+    variant.boxes.forEach(box => {
+      box.isCompatible = checkCablesFitLayout(box.cableDiameters || [], layoutModules);
+    });
+  }
+
+  function checkCablesFitLayout(cableDiameters, layoutModules) {
+    if (!cableDiameters || cableDiameters.length === 0) return true;
+    const sortedCables = [...cableDiameters].sort((a, b) => a - b);
+    const sortedModules = [...layoutModules].sort((a, b) => a.min - b.min);
+    
+    const assigned = new Set();
+    for (const cableD of sortedCables) {
+      let found = false;
+      for (let i = 0; i < sortedModules.length; i++) {
+        if (!assigned.has(i)) {
+          const mod = sortedModules[i];
+          if (cableD >= mod.min && cableD <= mod.max) {
+            assigned.add(i);
+            found = true;
+            break;
+          }
+        }
+      }
+      if (!found) return false;
+    }
+    return true;
+  }
+
+  function renderVariantTabs() {
+    const container = document.getElementById('variant-tabs');
+    if (!container) return;
+    
+    let html = '';
+    variants.forEach(v => {
+      const isActive = v.id === activeVariantId;
+      const boxCount = v.boxes ? v.boxes.length : 0;
+      html += `<button class="variant-tab ${isActive ? 'active' : ''}" data-id="${v.id}">
+        <span>${v.title || v.id}</span>
+        <span class="tab-count">${boxCount}</span>
+      </button>`;
+    });
+    container.innerHTML = html;
+
+    container.querySelectorAll('.variant-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        loadVariantIntoEditor(btn.dataset.id);
+      });
+    });
+  }
+
+  function renderBoxesPanel(variant) {
+    const list = document.getElementById('boxes-list');
+    const count = document.getElementById('boxes-count');
+    const warnings = document.getElementById('validation-warnings');
+    if (!list || !count) return;
+
+    count.textContent = variant.boxes.length;
+    
+    let html = '';
+    let incompatibleCount = 0;
+
+    variant.boxes.forEach(box => {
+      if (!box.isCompatible) incompatibleCount++;
+      const useEdited = !!box.useEdited;
+      const isDisabled = !box.isCompatible && useEdited;
+      
+      html += `<label class="box-item ${box.isCompatible ? 'compatible' : 'incompatible'} ${isDisabled ? 'disabled' : ''}">
+        <input type="checkbox" data-box-id="${box.id}" ${useEdited ? 'checked' : ''} ${isDisabled ? 'disabled' : ''}>
+        <div class="box-info">
+          <div class="box-id">${box.id}</div>
+          <div class="box-meta">${box.room1 || ''} → ${box.room2 || ''} · ${box.location || ''}</div>
+          <div class="box-cables">Ø ${(box.cableDiameters || []).join(', ')} мм</div>
+        </div>
+        <div class="box-status ${box.isCompatible ? 'ok' : 'bad'}">${box.isCompatible ? '✓' : '✗'}</div>
+      </label>`;
+    });
+
+    list.innerHTML = html;
+
+    list.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.addEventListener('change', (e) => {
+        const box = variant.boxes.find(b => b.id === e.target.dataset.boxId);
+        if (box) {
+          box.useEdited = e.target.checked;
+          EditorState.emit('change', {});
+        }
+      });
+    });
+
+    if (incompatibleCount > 0) {
+      warnings.hidden = false;
+      warnings.textContent = `Внимание: ${incompatibleCount} коробок не могут использовать эту раскладку (кабели не входят в модули).`;
+    } else {
+      warnings.hidden = true;
+    }
+
+    // Привязка кнопок
+    const btnCompat = document.getElementById('btn-select-compatible');
+    if (btnCompat) btnCompat.onclick = selectCompatibleOnly;
+    
+    const btnDup = document.getElementById('btn-duplicate-incompatible');
+    if (btnDup) btnDup.onclick = duplicateForIncompatible;
+  }
+
+  function selectCompatibleOnly() {
+    const variant = variants.find(v => v.id === activeVariantId);
+    if (!variant) return;
+    variant.boxes.forEach(box => { box.useEdited = box.isCompatible; });
+    renderBoxesPanel(variant);
+    EditorState.emit('change', {});
+  }
+
+  function duplicateForIncompatible() {
+    const variant = variants.find(v => v.id === activeVariantId);
+    if (!variant) return;
+
+    const incompatible = variant.boxes.filter(b => !b.isCompatible);
+    if (incompatible.length === 0) {
+      EditorInteraction.toast('Все коробки подходят для текущей раскладки', 'ok');
+      return;
+    }
+
+    const compatible = variant.boxes.filter(b => b.isCompatible);
+    variant.boxes = compatible;
+    variant.boxes.forEach(b => b.useEdited = false);
+
+    const newVariant = {
+      id: variant.id + '_copy_' + Date.now(),
+      title: (variant.title || variant.id) + ' (вариант 2)',
+      key: variant.key,
+      originalLayout: variant.originalLayout,
+      editedLayout: null,
+      boxes: incompatible.map(b => ({ ...b, useEdited: false }))
+    };
+    
+    variants.push(newVariant);
+    renderVariantTabs();
+    loadVariantIntoEditor(newVariant.id);
+    EditorInteraction.toast(`Создан новый вариант для ${incompatible.length} коробок`, 'ok');
+  }
+
+  function getActiveVariant() {
+    return variants.find(v => v.id === activeVariantId);
+  }
+
+  function getResult() {
+    const resultVariants = variants.map(v => {
+      const hasEditedBoxes = v.boxes.some(b => b.useEdited);
+      const layout = (v.editedLayout && hasEditedBoxes) ? v.editedLayout : v.originalLayout;
+      return {
+        id: v.id,
+        title: v.title,
+        config: layout.config,
+        modules: layout.modules,
+        labels: layout.labels,
+        boxes: v.boxes.map(b => ({ id: b.id, useEdited: b.useEdited && v.editedLayout !== null }))
+      };
+    });
+    return { variants: resultVariants };
+  }
+
+  return {
+    loadVariants,
+    selectCompatibleOnly,
+    duplicateForIncompatible,
+    getActiveVariant,
+    getResult
+  };
+})();
